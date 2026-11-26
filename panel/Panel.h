@@ -116,7 +116,7 @@ struct EqView {
 struct ReverbView {
     uint8_t active;
     float size;             // 0..1
-    float decay;            // 0..1 (RT60 200..3000 ms)
+    float decay;            // 0..1 (RT60 from SIZE and DECAY: reverbRt60Ms)
     float damping;          // 0..1
     float predelayMs;
     float mix;              // 0..1
@@ -170,6 +170,9 @@ struct MetroView {
     uint8_t precountBars;   // 0 = no precount
     uint8_t measure;
     uint8_t rateDiv;        // clicks per beat
+    uint8_t beatSkip;       // 0 = a click on every beat (clearView default), 2 = the main pulses of the bar (RATE 1:2:
+                            // threes when MEASURE divides by 3, else twos with a last three), 255 = the bar click only
+                            // (1:1); the precount follows it too
     float volume;           // 0..1
     float accent;           // 0..1 (other clicks quieter than the bar click)
 };
@@ -248,7 +251,8 @@ class Renderer {
     void update(const View& v);
     // True when v equals what is on screen (nothing to do).
     bool same(const View& v) const;
-    // True when v needs a full open (other kind, title or a graph's static labels change).
+    // True when v needs a full open (other kind or title). A graph's static labels that change
+    // (Graph::needsReopen) are swapped in place by update().
     bool needsReopen(const View& v) const;
     // Graph of a kind: shared kinds first, then the product list (nullptr = nothing drawn).
     const Graph* graphFor(uint8_t kind) const;
@@ -260,6 +264,7 @@ class Renderer {
     bool hasDrawn_;
 
     void drawStatic(const View& v);
+    void drawAxes(const View& v, bool erase);
     void drawInfoItems(const View& v);
     void compose(const View* oldView, const View& newView);
 };

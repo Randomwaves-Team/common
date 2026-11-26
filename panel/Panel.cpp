@@ -60,8 +60,7 @@ bool Renderer::needsReopen(const View& v) const {
     if (!hasDrawn_) return true;
     if (drawn_.kind != v.kind) return true;
     if (strncmp(drawn_.title, v.title, sizeof(v.title)) != 0) return true;
-    const Graph* g = graphFor(v.kind);
-    return (g != nullptr) && g->needsReopen(drawn_, v);  // static labels of the graph
+    return false;  // a graph's static labels (Graph::needsReopen) are redrawn in place by update()
 }
 
 void Renderer::drawInfoItems(const View& v) {
@@ -85,21 +84,26 @@ void Renderer::drawInfoItems(const View& v) {
 void Renderer::drawStatic(const View& v) {
     surface_.text(FONT_MEDIUM, ALIGN_LEFT, kCyan, v.title, (uint16_t)strnlen(v.title, sizeof(v.title)), kGraphX0, kInfoY);
     drawInfoItems(v);
+    drawAxes(v, false);
+}
+
+void Renderer::drawAxes(const View& v, bool erase) {
+    // erase: the same texts in black (text cells are fully written), so labels that moved leave nothing behind
     Axes a;
     memset(&a, 0, sizeof(a));
     const Graph* g = graphFor(v.kind);
     if (g != nullptr) g->axes(v, a);
     for (uint8_t k = 0; k < a.rightCount; k++) {
-        surface_.text(FONT_SMALL, ALIGN_LEFT, kGray50, a.right[k].text, (uint16_t)strlen(a.right[k].text), kAxisLabelX, a.right[k].pos - 3);
+        surface_.text(FONT_SMALL, ALIGN_LEFT, erase ? kBlack : kGray50, a.right[k].text, (uint16_t)strlen(a.right[k].text), kAxisLabelX, a.right[k].pos - 3);
     }
     for (uint8_t k = 0; k < a.bottomCount; k++) {
         uint16_t len = (uint16_t)strlen(a.bottom[k].text);
         if (a.bottomCyanLeft) {
-            surface_.text(FONT_SMALL, ALIGN_LEFT, kCyan, a.bottom[k].text, len, a.bottom[k].pos, kRulerY);
+            surface_.text(FONT_SMALL, ALIGN_LEFT, erase ? kBlack : kCyan, a.bottom[k].text, len, a.bottom[k].pos, kRulerY);
         } else {
             int16_t half = (int16_t)(len * 7) / 2;
             int16_t x = clampi(a.bottom[k].pos, kGraphX0 + half, kGraphX1 - half);
-            surface_.text(FONT_SMALL, ALIGN_CENTER, kGray50, a.bottom[k].text, len, x, kRulerY);
+            surface_.text(FONT_SMALL, ALIGN_CENTER, erase ? kBlack : kGray50, a.bottom[k].text, len, x, kRulerY);
         }
     }
 }
@@ -143,6 +147,13 @@ void Renderer::update(const View& v) {
     memset(newItems, 0, sizeof(newItems));
     uint8_t no = infoItems(graphFor(drawn_.kind), drawn_, oldItems), nn = infoItems(graphFor(v.kind), v, newItems);
     if ((no != nn) || (memcmp(oldItems, newItems, sizeof(oldItems)) != 0)) drawInfoItems(v);
+    const Graph* g = graphFor(v.kind);
+    if ((g != nullptr) && g->needsReopen(drawn_, v)) {
+        // static labels change (DELAY time ruler, METRONOME / RHYTHM beats ...): swap them in place instead of
+        // clearing the whole panel, which showed as a flash / tear
+        drawAxes(drawn_, true);
+        drawAxes(v, false);
+    }
     compose(&drawn_, v);
     memcpy(&drawn_, &v, sizeof(View));
 }

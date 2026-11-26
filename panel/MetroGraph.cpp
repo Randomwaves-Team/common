@@ -2,8 +2,8 @@
 
 #include <stdio.h>
 
-// UI_REDESIGN.md 6. Precount (gray) + one bar of clicks (bar click CYAN), RATE subdivisions GRAY_75,
-// click height from VOLUME and ACCENT.
+// UI_REDESIGN.md 6. Precount (gray) + one bar of clicks (bar click CYAN), RATE subdivisions GRAY_75 (or only
+// every second beat / the bar click for RATE 1:2 / 1:1), click height from VOLUME and ACCENT.
 
 namespace panel {
 
@@ -12,6 +12,17 @@ const MetroGraph metroGraph;
 namespace {
 
 uint8_t metroBeats(const MetroView& m) { return (uint8_t)((m.precountBars ? m.measure : 0) + m.measure); }
+
+// RATE 1:2 (beatSkip 2): the main pulses of the bar, the same rule as the firmware (Drumboy metroMainPulse): threes
+// when MEASURE divides by 3 (6: 1, 4), twos otherwise, an odd MEASURE ending in a group of three (5: 1, 3)
+bool metroPulse(const MetroView& m, uint8_t beat) {
+    if (m.beatSkip == 0) return true;
+    if (beat == 0) return true;
+    if (m.beatSkip == 255) return false;
+    if ((m.measure % 3) == 0) return (beat % 3) == 0;
+    if ((m.measure % 2) == 0) return (beat % 2) == 0;
+    return ((beat % 2) == 0) && (beat != (uint8_t)(m.measure - 1));
+}
 int16_t metroBeatX(const MetroView& m, float b) { return (int16_t)(kGraphX0 + roundi(b * (float)kGraphW / (float)metroBeats(m))); }
 
 }  // namespace
@@ -62,6 +73,8 @@ void MetroGraph::column(Composer& c, const View& v, int16_t i) const {
         if ((b < 0) || (b >= beats)) continue;
         const bool isPre = (b < pre);
         const bool first = ((b % m.measure) == 0);
+        // RATE 1:2 / 1:1: only the main pulses / the bar click, in the precount too
+        if (!metroPulse(m, (uint8_t)(b % m.measure))) continue;
         for (uint8_t s = 0; s < sub; s++) {
             const int16_t xs = (int16_t)roundi((float)metroBeatX(m, (float)b) + (float)s * bw / (float)sub);
             const int16_t d = x - xs;
